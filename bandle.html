@@ -35,7 +35,7 @@ html,body{min-height:100vh;background:var(--bg);color:var(--text);font-family:sy
 
 .player-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:2rem;margin-bottom:1rem;display:flex;flex-direction:column;align-items:center;gap:1.2rem;}
 .waveform{display:flex;align-items:center;gap:3px;height:44px;width:100%;justify-content:center;}
-.bar{width:4px;border-radius:99px;background:var(--accent);transition:height .08s;}
+.bar{width:4px;border-radius:99px;background:var(--accent);}
 
 .play-btn{width:64px;height:64px;border-radius:50%;background:var(--accent);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .1s,background .15s;}
 .play-btn:hover{background:var(--accent2);transform:scale(1.06);}
@@ -96,84 +96,176 @@ html,body{min-height:100vh;background:var(--bg);color:var(--text);font-family:sy
     <div class="tagline">Ouça o trecho e adivinhe — quanto menos tempo, melhor!</div>
   </div>
   <div class="genre-row" id="genres">
-    <button class="gbtn on" data-g="pop">🌍 Global</button>
+    <button class="gbtn on"  data-g="pop">🌍 Global</button>
     <button class="gbtn" data-g="br">🇧🇷 Brasil</button>
     <button class="gbtn" data-g="rock">🎸 Rock</button>
     <button class="gbtn" data-g="rap">🎤 Hip-Hop</button>
     <button class="gbtn" data-g="sertanejo">🤠 Sertanejo</button>
-    <button class="gbtn" data-g="funk">🔊 Funk</button>
     <button class="gbtn" data-g="kpop">🇰🇷 K-Pop</button>
   </div>
-  <div id="game"><div class="init-screen"><div class="spinner"></div>Carregando músicas do Deezer...</div></div>
+  <div id="game"><div class="init-screen"><div class="spinner"></div>Buscando músicas...</div></div>
 </div>
 
 <audio id="audio" preload="none"></audio>
 
 <script>
-// Deezer genre/chart IDs and search terms
-// Each genre has multiple Deezer playlist/chart IDs to pull from
-const GENRES = {
-  pop:       { label:'Global',    charts:[116, 1362023755, 1362023765], searches:[] },
-  br:        { label:'Brasil',    charts:[1362023785, 1266271171, 6524547484], searches:['hits brasil', 'top brasil', 'musicas brasileiras'] },
-  rock:      { label:'Rock',      charts:[152, 1362023795, 3155776842], searches:[] },
-  rap:       { label:'Hip-Hop',   charts:[116, 1362023805, 2098657664], searches:['hip hop hits', 'rap hits'] },
-  sertanejo: { label:'Sertanejo', charts:[1266271171, 6524547484, 1362023785], searches:['sertanejo universitario', 'sertanejo 2024', 'top sertanejo'] },
-  funk:      { label:'Funk',      charts:[6524547484, 1266271171], searches:['funk carioca', 'funk brasileiro', 'funk hits brasil'] },
-  kpop:      { label:'K-Pop',     charts:[1362023815, 6694779604, 1282495852], searches:['kpop hits', 'bts blackpink kpop', 'twice newjeans kpop'] },
-};
-
 const STEPS = [0.4, 0.8, 1.6, 3.2, 6, 12];
 const LABELS = ["0.4s","0.8s","1.6s","3.2s","6s","12s"];
 
-// Per-genre pool: {id, title, artist, preview}
-// played set per genre to avoid repeats
-const pools = {};     // genre -> array of tracks
-const played = {};    // genre -> Set of track ids
+/*
+  Strategy per genre:
+  - pop/rock/rap: use official Deezer chart endpoint /chart/{id}/tracks (returns top 100 ranked)
+  - br/sertanejo/funk/kpop: Deezer has no official chart, so we search by
+    specific popular artists (order=RANKING ensures most-streamed first)
+    We do multiple artist searches and merge, giving a large ranked pool.
+*/
+const GENRE_CONFIG = {
+  pop: {
+    // Official Deezer chart: Pop = 132
+    charts: [132],
+    artists: [],
+  },
+  rock: {
+    // Official Deezer chart: Rock = 152
+    charts: [152],
+    artists: [],
+  },
+  rap: {
+    // Official Deezer chart: Rap/Hip-Hop = 116
+    charts: [116],
+    artists: [],
+  },
+  br: {
+    charts: [],
+    // Top Brazilian artists by streams — search their top tracks
+    artists: [
+      'Anitta','Marilia Mendonca','Ze Neto Cristiano','Jorge Mateus',
+      'Henrique Juliano','Gusttavo Lima','Luisa Sonza','MC Kevinho',
+      'Luan Santana','Wesley Safadao','Ivete Sangalo','Claudia Leitte',
+      'Naiara Azevedo','Hugo Guilherme','Joao Gomes','Ana Castela',
+      'Lauana Prado','Simone Mendes','Pedro Sampaio','Luiz Gonzaga',
+      'Roberto Carlos','Chitaozinho Xororo','Caetano Veloso','Chico Buarque',
+    ],
+  },
+  sertanejo: {
+    charts: [],
+    artists: [
+      'Ze Neto Cristiano','Henrique Juliano','Jorge Mateus','Gusttavo Lima',
+      'Marilia Mendonca','Hugo Guilherme','Joao Gomes','Ana Castela',
+      'Lauana Prado','Simone Mendes','Israel Rodolffo','Naiara Azevedo',
+      'Maiara Maraisa','Zeze Di Camargo Luciano','Chitaozinho Xororo',
+      'Leonardo','Luan Santana','Murilo Huff','Tierry','Thiago Arancam',
+      'Calcinha Preta','Banda Eva','Xande de Pilares','Alok sertanejo',
+    ],
+  },
+  funk: {
+    charts: [],
+    artistIds: [],
+    artists: [
+      'Anitta','MC Kevinho','Ludmilla','Pedro Sampaio','Dennis DJ',
+      'Mc Fioti','MC Kevin o Chris','MC João','Tropkillaz',
+      'MC Hariel','MC Don Juan','MC Cabelinho','Mc Pedrinho',
+    ],
+  },
+  kpop: {
+    charts: [],
+    // IDs CONFIRMADOS no Deezer para cada grupo exato pedido
+    artistIds: [
+      // Masculinos
+      6982223,   // BTS ✓
+      240582,    // SEVENTEEN ✓
+      13923487,  // Stray Kids ✓
+      1455271,   // NCT ✓
+      50306442,  // NCT 127 ✓
+      49280302,  // ATEEZ ✓
+      88684,     // EXO ✓
+      65209,     // BIGBANG ✓
+      // Femininos
+      10803980,  // BLACKPINK ✓
+      161553,    // TWICE ✓
+      168158797, // LE SSERAFIM ✓
+    ],
+    // Restantes buscados por nome (mais específico para evitar erros)
+    artists: [
+      'Tomorrow X Together TXT kpop',
+      'ENHYPEN kpop group',
+      'NewJeans kpop girl group',
+      'aespa SM Entertainment kpop',
+      'IVE Starship kpop girl group',
+      'Red Velvet SM kpop',
+      'G-IDLE gidle kpop',
+      'BABYMONSTER YG kpop',
+      'ITZY JYP kpop',
+      'SHINee SM kpop',
+    ],
+  },
+};
+
+// ── State ──────────────────────────────────────────────────────
+const pools   = {};   // genre -> Track[]
+const played  = {};   // genre -> Set<id>
 const loading = {};   // genre -> bool
 
 let genre = 'pop';
-let song = null;
+let song  = null;
 let step = 0, guesses = [], phase = 'idle';
 let isPlaying = false, stopTimer = null, animId = null;
 let hlIndex = -1;
 
 const audio = document.getElementById('audio');
 
-// ── JSONP helper ──────────────────────────────────────────────
-function jsonp(url, timeout=8000){
+// ── JSONP ─────────────────────────────────────────────────────
+function jsonp(url, timeout=10000){
   return new Promise((resolve, reject)=>{
-    const cb = 'dz_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+    const cb = 'dz_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
     let done = false;
     const timer = setTimeout(()=>{ cleanup(); reject(new Error('timeout')); }, timeout);
     function cleanup(){ clearTimeout(timer); delete window[cb]; document.getElementById(cb)?.remove(); }
-    window[cb] = (data)=>{ if(done) return; done=true; cleanup(); resolve(data); };
+    window[cb] = data => { if(done) return; done=true; cleanup(); resolve(data); };
     const s = document.createElement('script');
     s.id = cb;
-    s.src = url + (url.includes('?')?'&':'?') + 'callback='+cb;
-    s.onerror = ()=>{ cleanup(); reject(new Error('script error')); };
+    // append callback param
+    s.src = url + (url.includes('?')?'&':'?') + 'output=jsonp&callback='+cb;
+    s.onerror = ()=>{ cleanup(); reject(new Error('load error')); };
     document.head.appendChild(s);
   });
 }
 
-// ── Fetch tracks from a Deezer playlist/chart ─────────────────
-async function fetchPlaylist(id){
+// ── Fetch official chart top 100 ──────────────────────────────
+async function fetchChart(genreId){
   try {
-    const data = await jsonp(`https://api.deezer.com/playlist/${id}/tracks&limit=100&output=jsonp`);
-    if(!data || !data.data) return [];
+    const data = await jsonp(`https://api.deezer.com/chart/${genreId}/tracks?limit=100`);
+    if(!data?.data) return [];
     return data.data
-      .filter(t => t.preview)
-      .map(t => ({ id: t.id, title: t.title_short||t.title, artist: t.artist.name, preview: t.preview }));
+      .filter(t => t.preview && t.rank > 50000)  // only tracks with decent rank
+      .map(t => ({ id:t.id, title:t.title_short||t.title, artist:t.artist.name, preview:t.preview, rank:t.rank }));
   } catch(e){ return []; }
 }
 
-// ── Fetch tracks via search ───────────────────────────────────
-async function fetchSearch(query, limit=50){
+// ── Fetch top tracks for an artist ───────────────────────────
+async function fetchArtistTop(artistName){
   try {
-    const data = await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=${limit}&output=jsonp`);
-    if(!data || !data.data) return [];
-    return data.data
+    // First search for artist
+    const srch = await jsonp(`https://api.deezer.com/search/artist?q=${encodeURIComponent(artistName)}&limit=1`);
+    if(!srch?.data?.length) return [];
+    const artistId = srch.data[0].id;
+    // Then get their top tracks
+    const top = await jsonp(`https://api.deezer.com/artist/${artistId}/top?limit=20`);
+    if(!top?.data) return [];
+    return top.data
       .filter(t => t.preview)
-      .map(t => ({ id: t.id, title: t.title_short||t.title, artist: t.artist.name, preview: t.preview }));
+      .map(t => ({ id:t.id, title:t.title_short||t.title, artist:t.artist.name, preview:t.preview, rank:t.rank||0 }));
+  } catch(e){ return []; }
+}
+
+// ── Fetch top tracks for an artist by ID ─────────────────────
+async function fetchArtistById(id){
+  try {
+    const top = await jsonp(`https://api.deezer.com/artist/${id}/top?limit=25`);
+    if(!top?.data) return [];
+    return top.data
+      .filter(t => t.preview)
+      .map(t => ({ id:t.id, title:t.title_short||t.title, artist:t.artist.name, preview:t.preview, rank:t.rank||0 }));
   } catch(e){ return []; }
 }
 
@@ -181,53 +273,64 @@ async function fetchSearch(query, limit=50){
 async function loadPool(g){
   if(loading[g]) return;
   loading[g] = true;
-  const cfg = GENRES[g];
+
+  const cfg = GENRE_CONFIG[g];
   let tracks = [];
 
-  // Try playlists/charts
-  for(const id of cfg.charts){
-    const res = await fetchPlaylist(id);
-    tracks.push(...res);
-    if(tracks.length >= 80) break;
-  }
-
-  // Top up with searches if needed
-  if(tracks.length < 40){
-    for(const q of cfg.searches){
-      const res = await fetchSearch(q, 50);
+  // 1. Official charts (pop/rock/rap)
+  if(cfg.charts?.length > 0){
+    for(const chartId of cfg.charts){
+      const res = await fetchChart(chartId);
       tracks.push(...res);
-      if(tracks.length >= 80) break;
     }
   }
 
-  // Fallback generic search
-  if(tracks.length < 20){
-    const res = await fetchSearch(cfg.label, 50);
-    tracks.push(...res);
+  // 2. Known artist IDs (kpop - guaranteed correct artists)
+  if(cfg.artistIds?.length > 0){
+    const batchSize = 3;
+    for(let i=0; i<cfg.artistIds.length; i+=batchSize){
+      const slice = cfg.artistIds.slice(i, i+batchSize);
+      const results = await Promise.all(slice.map(id => fetchArtistById(id)));
+      results.forEach(r => tracks.push(...r));
+    }
+  }
+
+  // 3. Name-based artist search (br/sertanejo/funk + kpop fallback)
+  if(cfg.artists?.length > 0 && tracks.length < 120){
+    const batchSize = 4;
+    for(let i=0; i<cfg.artists.length && tracks.length < 200; i+=batchSize){
+      const slice = cfg.artists.slice(i, i+batchSize);
+      const results = await Promise.all(slice.map(a => fetchArtistTop(a)));
+      results.forEach(r => tracks.push(...r));
+    }
   }
 
   // Deduplicate by id
   const seen = new Set();
   tracks = tracks.filter(t=>{ if(seen.has(t.id)) return false; seen.add(t.id); return true; });
 
-  // Shuffle
-  for(let i=tracks.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [tracks[i],tracks[j]]=[tracks[j],tracks[i]]; }
+  // Sort by rank descending
+  tracks.sort((a,b) => (b.rank||0) - (a.rank||0));
 
-  pools[g] = tracks;
+  // Shuffle top 200
+  const top = tracks.slice(0, 200);
+  const rest = tracks.slice(200);
+  for(let i=top.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [top[i],top[j]]=[top[j],top[i]]; }
+
+  pools[g] = [...top, ...rest];
   if(!played[g]) played[g] = new Set();
   loading[g] = false;
+
+  console.log(`[Bandle] Loaded ${pools[g].length} tracks for genre: ${g}`);
 }
 
-// ── Pick next unplayed track ──────────────────────────────────
+// ── Pick next unplayed ────────────────────────────────────────
 function pickNext(g){
   const pool = pools[g] || [];
-  const pl = played[g] || new Set();
-
-  // Find first unplayed
+  const pl   = played[g] || new Set();
   const unplayed = pool.filter(t => !pl.has(t.id));
-
   if(unplayed.length === 0){
-    // All played — reset and reshuffle
+    // All done — reset
     played[g] = new Set();
     for(let i=pool.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]]; }
     return pool[0] || null;
@@ -247,7 +350,7 @@ function stopAudio(){
 }
 
 function playStep(){
-  if(!song || !song.preview) return;
+  if(!song?.preview) return;
   if(isPlaying){ stopAudio(); render(); return; }
   isPlaying = true;
   render();
@@ -263,25 +366,24 @@ function playStep(){
 function animateBars(){
   const bars = document.querySelectorAll('.bar');
   if(!bars.length || !isPlaying) return;
-  bars.forEach(b=>{ b.style.height=(Math.random()*34+6)+'px'; });
+  bars.forEach(b=>{ b.style.height=(Math.random()*34+6)+'px'; b.style.opacity='0.9'; });
   animId = requestAnimationFrame(()=>setTimeout(animateBars, 90));
 }
 
-// ── Game flow ─────────────────────────────────────────────────
+// ── Game ──────────────────────────────────────────────────────
 async function newGame(){
   stopAudio();
   song = null;
   step = 0; guesses = []; phase = 'loading'; isPlaying = false; hlIndex = -1;
   render();
 
-  // Load pool if needed
   if(!pools[genre] || pools[genre].length === 0){
     await loadPool(genre);
   }
 
-  // Background: top up pool if running low
-  const unplayed = (pools[genre]||[]).filter(t=>!(played[genre]||new Set()).has(t.id));
-  if(unplayed.length < 10) loadPool(genre); // reload in background
+  // Background top-up if running low
+  const remaining = (pools[genre]||[]).filter(t=>!(played[genre]||new Set()).has(t.id)).length;
+  if(remaining < 15) setTimeout(()=>loadPool(genre), 0);
 
   song = pickNext(genre);
   if(!song){ phase='error'; render(); return; }
@@ -289,40 +391,38 @@ async function newGame(){
   played[genre].add(song.id);
   phase = 'playing';
   render();
-  const i = document.getElementById('gi'); if(i) i.focus();
+  document.getElementById('gi')?.focus();
+}
+
+function norm(s){
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+}
+
+function isMatch(val){
+  const ni=norm(val), nt=norm(song.title);
+  return ni===nt||(nt.includes(ni)&&ni.length>3)||(ni.includes(nt)&&nt.length>3);
 }
 
 function guess(val){
-  if(!val || phase !== 'playing') return;
+  if(!val||phase!=='playing') return;
   hideSugg();
-  const inp = document.getElementById('gi');
-  if(inp) inp.value = '';
-  const ni = norm(val), nt = norm(song.title);
-  const ok = ni===nt || (nt.includes(ni)&&ni.length>3) || (ni.includes(nt)&&nt.length>3);
-  if(ok){
-    guesses.push({type:'right', text:val});
-    phase = 'won'; stopAudio();
+  document.getElementById('gi').value='';
+  if(isMatch(val)){
+    guesses.push({type:'right',text:val}); phase='won'; stopAudio();
   } else {
-    guesses.push({type:'wrong', text:val});
-    if(guesses.filter(g=>g.type==='wrong').length>=3 && step>=STEPS.length-1){
-      phase='lost'; stopAudio();
-    }
+    guesses.push({type:'wrong',text:val});
+    if(guesses.filter(g=>g.type==='wrong').length>=3&&step>=STEPS.length-1){ phase='lost'; stopAudio(); }
   }
-  hlIndex = -1;
-  render();
-  if(phase==='playing'){ const i=document.getElementById('gi'); if(i) i.focus(); }
+  hlIndex=-1; render();
+  if(phase==='playing') document.getElementById('gi')?.focus();
 }
 
 function skip(){
   stopAudio();
   guesses.push({type:'skip'});
-  if(step < STEPS.length-1) step++;
+  if(step<STEPS.length-1) step++;
   else { phase='lost'; render(); return; }
   render();
-}
-
-function norm(s){
-  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
 }
 
 // ── Autocomplete ──────────────────────────────────────────────
@@ -332,68 +432,67 @@ function showSugg(val){
   hideSugg();
   if(!val) return;
   const nv = norm(val);
-  const pool = pools[genre] || [];
-  const hits = [...new Set(pool.map(t=>t.title))].filter(t=>norm(t).includes(nv)).slice(0,8);
+  const pool = pools[genre]||[];
+  const titles = [...new Set(pool.map(t=>t.title))];
+  const hits = titles.filter(t=>norm(t).includes(nv)).slice(0,8);
   if(!hits.length) return;
   const wrap = document.getElementById('input-wrap');
   if(!wrap) return;
   const div = document.createElement('div');
   div.className='sugg-list'; div.id='sugg';
   hits.forEach((t,i)=>{
-    const d = document.createElement('div');
-    d.className = 'sugg-item'+(i===hlIndex?' hl':'');
-    d.textContent = t;
-    d.addEventListener('mousedown', e=>{ e.preventDefault(); guess(t); });
+    const d=document.createElement('div');
+    d.className='sugg-item'+(i===hlIndex?' hl':'');
+    d.textContent=t;
+    d.addEventListener('mousedown',e=>{ e.preventDefault(); guess(t); });
     div.appendChild(d);
   });
   wrap.appendChild(div);
 }
 
 function handleKey(e){
-  const sugg = document.getElementById('sugg');
-  const items = sugg ? [...sugg.querySelectorAll('.sugg-item')] : [];
+  const items=[...document.querySelectorAll('#sugg .sugg-item')];
   if(e.key==='ArrowDown'){ e.preventDefault(); hlIndex=Math.min(hlIndex+1,items.length-1); items.forEach((el,i)=>el.classList.toggle('hl',i===hlIndex)); }
   else if(e.key==='ArrowUp'){ e.preventDefault(); hlIndex=Math.max(hlIndex-1,-1); items.forEach((el,i)=>el.classList.toggle('hl',i===hlIndex)); }
-  else if(e.key==='Enter'){ hlIndex>=0&&items[hlIndex] ? guess(items[hlIndex].textContent) : guess(e.target.value.trim()); }
+  else if(e.key==='Enter'){ hlIndex>=0&&items[hlIndex]?guess(items[hlIndex].textContent):guess(e.target.value.trim()); }
   else if(e.key==='Escape') hideSugg();
 }
 
-document.addEventListener('click', e=>{ if(!e.target.closest('#input-wrap')) hideSugg(); });
+document.addEventListener('click',e=>{ if(!e.target.closest('#input-wrap')) hideSugg(); });
 
 // ── Render ────────────────────────────────────────────────────
 function render(){
   const el = document.getElementById('game');
 
   const bars = Array.from({length:18},(_,i)=>{
-    const h = isPlaying ? (Math.random()*34+6) : (i%3===0?12:i%3===1?6:9);
-    return`<div class="bar" style="height:${h}px;opacity:${isPlaying?0.9:0.22};"></div>`;
+    const h=isPlaying?(Math.random()*34+6):(i%3===0?12:i%3===1?6:9);
+    return`<div class="bar" style="height:${h}px;opacity:${isPlaying?0.9:0.2};transition:height .08s;"></div>`;
   }).join('');
 
-  const dots = STEPS.map((_,i)=>`<div class="sdot ${i<step?'done':i===step?'cur':''}"></div>`).join('');
+  const dots=STEPS.map((_,i)=>`<div class="sdot ${i<step?'done':i===step?'cur':''}"></div>`).join('');
 
-  const playIcon = isPlaying
-    ? `<svg width="22" height="22" viewBox="0 0 24 24"><rect x="5" y="4" width="4" height="16" rx="1"/><rect x="15" y="4" width="4" height="16" rx="1"/></svg>`
-    : `<svg width="22" height="22" viewBox="0 0 24 24"><polygon points="6,3 20,12 6,21"/></svg>`;
+  const playIcon=isPlaying
+    ?`<svg width="22" height="22" viewBox="0 0 24 24"><rect x="5" y="4" width="4" height="16" rx="1"/><rect x="15" y="4" width="4" height="16" rx="1"/></svg>`
+    :`<svg width="22" height="22" viewBox="0 0 24 24"><polygon points="6,3 20,12 6,21"/></svg>`;
+  const spinIcon=`<svg width="22" height="22" viewBox="0 0 24 24" style="animation:spin .8s linear infinite;fill:none;stroke:#fff;stroke-width:2.5"><circle cx="12" cy="12" r="9" stroke-opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>`;
 
-  const spinIcon = `<svg width="22" height="22" viewBox="0 0 24 24" style="animation:spin .8s linear infinite;fill:none;stroke:#fff;stroke-width:2.5"><circle cx="12" cy="12" r="9" stroke-opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>`;
+  const pool=pools[genre]||[];
+  const pl=played[genre]||new Set();
+  const remaining=pool.filter(t=>!pl.has(t.id)).length;
+  const poolInfo=pool.length>0
+    ?`<div class="pool-info">🎵 ${remaining} músicas restantes • ${pool.length} no banco</div>`
+    :'';
 
-  const pool = pools[genre] || [];
-  const pl = played[genre] || new Set();
-  const remaining = pool.filter(t=>!pl.has(t.id)).length;
-  const poolInfo = pool.length > 0
-    ? `<div class="pool-info">🎵 ${remaining} músicas restantes sem repetir (${pool.length} no total)</div>`
-    : '';
-
-  let statusHtml = '';
-  if(phase==='loading') statusHtml=`<div class="status loading">🔍 Buscando no Deezer...</div>`;
+  let statusHtml='';
+  if(phase==='loading') statusHtml=`<div class="status loading">🔍 Buscando músicas populares...</div>`;
   else if(phase==='error') statusHtml=`<div class="status err">Erro. <a href="#" onclick="newGame();return false;" style="color:var(--accent2)">Tentar novamente</a></div>`;
   else statusHtml=`<div class="status">${isPlaying?'♪ Tocando...':'▶ Toque para ouvir'}</div>`;
 
-  const playerHtml = `
+  const playerHtml=`
     <div class="player-card">
       <div class="waveform">${bars}</div>
       <button class="play-btn" onclick="playStep()" ${(phase==='loading'||phase==='error'||!song)?'disabled':''}>
-        ${phase==='loading' ? spinIcon : playIcon}
+        ${phase==='loading'?spinIcon:playIcon}
       </button>
       <div class="step-label">Trecho de <strong>${LABELS[step]}</strong></div>
       <div class="steps-row">${dots}</div>
@@ -401,16 +500,16 @@ function render(){
     </div>
     ${poolInfo}`;
 
-  const ghtml = guesses.map(g=>{
+  const ghtml=guesses.map(g=>{
     if(g.type==='skip') return`<div class="gitem"><span>⏭</span> Pulou</div>`;
     if(g.type==='wrong') return`<div class="gitem wrong"><span>✗</span> ${g.text}</div>`;
     if(g.type==='right') return`<div class="gitem right"><span>✓</span> ${g.text}</div>`;
   }).join('');
 
-  let bottom = '';
+  let bottom='';
   if(phase==='playing'||phase==='loading'){
-    const nxt = step<STEPS.length-1 ? LABELS[step+1] : 'última';
-    bottom = `
+    const nxt=step<STEPS.length-1?LABELS[step+1]:'última';
+    bottom=`
       <div class="guesses">${ghtml}</div>
       <div class="input-wrap" id="input-wrap">
         <input id="gi" type="text" placeholder="Nome da música..." autocomplete="off"
@@ -421,9 +520,9 @@ function render(){
         <button class="btn-skip" onclick="skip()" ${phase==='loading'?'disabled':''}>Pular → ${nxt}</button>
       </div>`;
   } else if(phase==='won'){
-    const n = step+1;
-    const star = n<=1?'🏆 Perfeito!':n<=2?'⭐⭐⭐':n<=4?'⭐⭐':'⭐';
-    bottom = `<div class="guesses">${ghtml}</div>
+    const n=step+1;
+    const star=n<=1?'🏆 Perfeito!':n<=2?'⭐⭐⭐':n<=4?'⭐⭐':'⭐';
+    bottom=`<div class="guesses">${ghtml}</div>
     <div class="banner win">
       <div class="btitle">🎉 Acertou!</div>
       <div class="bsong">${song.title}</div>
@@ -432,7 +531,7 @@ function render(){
       <button class="btn-new" onclick="newGame()">Próxima →</button>
     </div>`;
   } else if(phase==='lost'){
-    bottom = `<div class="guesses">${ghtml}</div>
+    bottom=`<div class="guesses">${ghtml}</div>
     <div class="banner loss">
       <div class="btitle">😢 Não foi dessa vez</div>
       <div class="bsong">${song.title}</div>
@@ -441,22 +540,22 @@ function render(){
     </div>`;
   }
 
-  el.innerHTML = playerHtml + bottom;
-  if(phase==='playing'){ const i=document.getElementById('gi'); if(i) i.focus(); }
-  if(isPlaying) setTimeout(animateBars, 0);
+  el.innerHTML=playerHtml+bottom;
+  if(phase==='playing') document.getElementById('gi')?.focus();
+  if(isPlaying) setTimeout(animateBars,0);
 }
 
 // ── Genre switch ──────────────────────────────────────────────
-document.getElementById('genres').addEventListener('click', e=>{
-  const b = e.target.closest('.gbtn');
+document.getElementById('genres').addEventListener('click',e=>{
+  const b=e.target.closest('.gbtn');
   if(!b) return;
   document.querySelectorAll('.gbtn').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');
-  genre = b.dataset.g;
+  genre=b.dataset.g;
   newGame();
 });
 
-// ── Boot ──────────────────────────────────────────────────────
+// Boot
 newGame();
 </script>
 </body>
