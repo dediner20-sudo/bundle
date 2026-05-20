@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎵 Bandle</title>
+<style>
+:root {
+  --bg: #0d0d14;
+  --card: #15151f;
+  --card2: #1c1c28;
+  --border: #2a2a3d;
+  --accent: #7c6fff;
+  --accent2: #a89fff;
+  --text: #eeeef8;
+  --muted: #7777aa;
+  --green: #22c55e;
+  --red: #ef4444;
+  --green-bg: #0a2e1a;
+  --red-bg: #2e0a0a;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{min-height:100vh;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif;}
+#app{max-width:500px;margin:0 auto;padding:2rem 1rem 4rem;}
+
+.header{text-align:center;margin-bottom:2rem;}
+.logo{font-size:30px;font-weight:800;letter-spacing:-1px;}
+.logo span{color:var(--accent);}
+.tagline{font-size:13px;color:var(--muted);margin-top:3px;}
+
+.genre-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:1.5rem;}
+.gbtn{padding:5px 13px;border-radius:99px;font-size:12px;border:1px solid var(--border);background:transparent;cursor:pointer;font-family:inherit;color:var(--muted);transition:all .15s;}
+.gbtn:hover{color:var(--text);border-color:var(--muted);}
+.gbtn.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+
+.player-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:2rem;margin-bottom:1rem;display:flex;flex-direction:column;align-items:center;gap:1.2rem;}
+.waveform{display:flex;align-items:center;gap:3px;height:44px;width:100%;justify-content:center;}
+.bar{width:4px;border-radius:99px;background:var(--accent);transition:height .08s;}
+
+.play-btn{width:64px;height:64px;border-radius:50%;background:var(--accent);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .1s,background .15s;}
+.play-btn:hover{background:var(--accent2);transform:scale(1.06);}
+.play-btn:active{transform:scale(.94);}
+.play-btn:disabled{opacity:.35;cursor:not-allowed;transform:none;}
+.play-btn svg{fill:#fff;}
+
+.step-label{font-size:13px;color:var(--muted);}
+.step-label strong{color:var(--text);font-size:15px;}
+.steps-row{display:flex;gap:6px;}
+.sdot{height:5px;width:28px;border-radius:99px;background:var(--border);transition:background .3s;}
+.sdot.done{background:var(--green);}
+.sdot.cur{background:var(--accent);}
+.status{font-size:13px;color:var(--muted);min-height:18px;text-align:center;}
+.status.loading{color:var(--accent2);}
+.status.err{color:var(--red);}
+
+.pool-info{font-size:11px;color:var(--muted);text-align:center;margin-bottom:.5rem;opacity:.7;}
+
+.guesses{display:flex;flex-direction:column;gap:5px;margin-bottom:.9rem;}
+.gitem{display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:11px;font-size:14px;border:1px solid var(--border);background:var(--card2);color:var(--muted);}
+.gitem.wrong{background:var(--red-bg);border-color:var(--red);color:#fca5a5;}
+.gitem.right{background:var(--green-bg);border-color:var(--green);color:#86efac;}
+
+.input-wrap{position:relative;margin-bottom:.7rem;}
+.input-wrap input{width:100%;padding:13px 16px;font-size:15px;border:1.5px solid var(--border);border-radius:12px;font-family:inherit;background:var(--card2);color:var(--text);outline:none;transition:border .15s;}
+.input-wrap input:focus{border-color:var(--accent);}
+.input-wrap input::placeholder{color:var(--muted);}
+.sugg-list{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--card2);border:1.5px solid var(--accent);border-radius:12px;z-index:99;overflow:hidden;}
+.sugg-item{padding:11px 16px;cursor:pointer;font-size:14px;color:var(--text);transition:background .1s;}
+.sugg-item:hover,.sugg-item.hl{background:var(--accent);color:#fff;}
+
+.action-row{display:flex;gap:8px;}
+.btn-guess{flex:2;padding:12px;font-size:15px;font-weight:700;border-radius:12px;cursor:pointer;font-family:inherit;background:var(--accent);color:#fff;border:none;}
+.btn-guess:hover{background:var(--accent2);}
+.btn-skip{flex:1;padding:12px;font-size:14px;border-radius:12px;cursor:pointer;font-family:inherit;background:transparent;color:var(--muted);border:1px solid var(--border);}
+.btn-skip:hover{color:var(--text);border-color:var(--muted);}
+
+.banner{padding:1.5rem;border-radius:18px;text-align:center;margin-top:.8rem;}
+.banner.win{background:var(--green-bg);border:1.5px solid var(--green);}
+.banner.loss{background:var(--red-bg);border:1.5px solid var(--red);}
+.btitle{font-size:22px;font-weight:800;margin-bottom:5px;}
+.bsong{font-size:16px;font-weight:700;margin-bottom:2px;}
+.bartist{font-size:13px;color:var(--muted);margin-bottom:10px;}
+.badge{display:inline-block;background:rgba(255,255,255,.07);border-radius:8px;padding:4px 14px;font-size:13px;font-weight:600;margin-bottom:12px;}
+.btn-new{width:100%;padding:12px;font-size:15px;font-weight:700;border-radius:12px;cursor:pointer;font-family:inherit;background:var(--accent);color:#fff;border:none;}
+.btn-new:hover{background:var(--accent2);}
+
+.init-screen{text-align:center;padding:3rem 1rem;color:var(--muted);}
+.spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 1rem;}
+@keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <div class="logo">🎵 <span>Bandle</span></div>
+    <div class="tagline">Ouça o trecho e adivinhe — quanto menos tempo, melhor!</div>
+  </div>
+  <div class="genre-row" id="genres">
+    <button class="gbtn on" data-g="pop">🌍 Global</button>
+    <button class="gbtn" data-g="br">🇧🇷 Brasil</button>
+    <button class="gbtn" data-g="rock">🎸 Rock</button>
+    <button class="gbtn" data-g="rap">🎤 Hip-Hop</button>
+    <button class="gbtn" data-g="sertanejo">🤠 Sertanejo</button>
+    <button class="gbtn" data-g="funk">🔊 Funk</button>
+    <button class="gbtn" data-g="kpop">🇰🇷 K-Pop</button>
+  </div>
+  <div id="game"><div class="init-screen"><div class="spinner"></div>Carregando músicas do Deezer...</div></div>
+</div>
+
+<audio id="audio" preload="none"></audio>
+
+<script>
+// Deezer genre/chart IDs and search terms
+// Each genre has multiple Deezer playlist/chart IDs to pull from
+const GENRES = {
+  pop:       { label:'Global',    charts:[116, 1362023755, 1362023765], searches:[] },
+  br:        { label:'Brasil',    charts:[1362023785, 1266271171, 6524547484], searches:['hits brasil', 'top brasil', 'musicas brasileiras'] },
+  rock:      { label:'Rock',      charts:[152, 1362023795, 3155776842], searches:[] },
+  rap:       { label:'Hip-Hop',   charts:[116, 1362023805, 2098657664], searches:['hip hop hits', 'rap hits'] },
+  sertanejo: { label:'Sertanejo', charts:[1266271171, 6524547484, 1362023785], searches:['sertanejo universitario', 'sertanejo 2024', 'top sertanejo'] },
+  funk:      { label:'Funk',      charts:[6524547484, 1266271171], searches:['funk carioca', 'funk brasileiro', 'funk hits brasil'] },
+  kpop:      { label:'K-Pop',     charts:[1362023815, 6694779604, 1282495852], searches:['kpop hits', 'bts blackpink kpop', 'twice newjeans kpop'] },
+};
+
+const STEPS = [0.4, 0.8, 1.6, 3.2, 6, 12];
+const LABELS = ["0.4s","0.8s","1.6s","3.2s","6s","12s"];
+
+// Per-genre pool: {id, title, artist, preview}
+// played set per genre to avoid repeats
+const pools = {};     // genre -> array of tracks
+const played = {};    // genre -> Set of track ids
+const loading = {};   // genre -> bool
+
+let genre = 'pop';
+let song = null;
+let step = 0, guesses = [], phase = 'idle';
+let isPlaying = false, stopTimer = null, animId = null;
+let hlIndex = -1;
+
+const audio = document.getElementById('audio');
+
+// ── JSONP helper ──────────────────────────────────────────────
+function jsonp(url, timeout=8000){
+  return new Promise((resolve, reject)=>{
+    const cb = 'dz_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+    let done = false;
+    const timer = setTimeout(()=>{ cleanup(); reject(new Error('timeout')); }, timeout);
+    function cleanup(){ clearTimeout(timer); delete window[cb]; document.getElementById(cb)?.remove(); }
+    window[cb] = (data)=>{ if(done) return; done=true; cleanup(); resolve(data); };
+    const s = document.createElement('script');
+    s.id = cb;
+    s.src = url + (url.includes('?')?'&':'?') + 'callback='+cb;
+    s.onerror = ()=>{ cleanup(); reject(new Error('script error')); };
+    document.head.appendChild(s);
+  });
+}
+
+// ── Fetch tracks from a Deezer playlist/chart ─────────────────
+async function fetchPlaylist(id){
+  try {
+    const data = await jsonp(`https://api.deezer.com/playlist/${id}/tracks&limit=100&output=jsonp`);
+    if(!data || !data.data) return [];
+    return data.data
+      .filter(t => t.preview)
+      .map(t => ({ id: t.id, title: t.title_short||t.title, artist: t.artist.name, preview: t.preview }));
+  } catch(e){ return []; }
+}
+
+// ── Fetch tracks via search ───────────────────────────────────
+async function fetchSearch(query, limit=50){
+  try {
+    const data = await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=${limit}&output=jsonp`);
+    if(!data || !data.data) return [];
+    return data.data
+      .filter(t => t.preview)
+      .map(t => ({ id: t.id, title: t.title_short||t.title, artist: t.artist.name, preview: t.preview }));
+  } catch(e){ return []; }
+}
+
+// ── Load pool for a genre ─────────────────────────────────────
+async function loadPool(g){
+  if(loading[g]) return;
+  loading[g] = true;
+  const cfg = GENRES[g];
+  let tracks = [];
+
+  // Try playlists/charts
+  for(const id of cfg.charts){
+    const res = await fetchPlaylist(id);
+    tracks.push(...res);
+    if(tracks.length >= 80) break;
+  }
+
+  // Top up with searches if needed
+  if(tracks.length < 40){
+    for(const q of cfg.searches){
+      const res = await fetchSearch(q, 50);
+      tracks.push(...res);
+      if(tracks.length >= 80) break;
+    }
+  }
+
+  // Fallback generic search
+  if(tracks.length < 20){
+    const res = await fetchSearch(cfg.label, 50);
+    tracks.push(...res);
+  }
+
+  // Deduplicate by id
+  const seen = new Set();
+  tracks = tracks.filter(t=>{ if(seen.has(t.id)) return false; seen.add(t.id); return true; });
+
+  // Shuffle
+  for(let i=tracks.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [tracks[i],tracks[j]]=[tracks[j],tracks[i]]; }
+
+  pools[g] = tracks;
+  if(!played[g]) played[g] = new Set();
+  loading[g] = false;
+}
+
+// ── Pick next unplayed track ──────────────────────────────────
+function pickNext(g){
+  const pool = pools[g] || [];
+  const pl = played[g] || new Set();
+
+  // Find first unplayed
+  const unplayed = pool.filter(t => !pl.has(t.id));
+
+  if(unplayed.length === 0){
+    // All played — reset and reshuffle
+    played[g] = new Set();
+    for(let i=pool.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]]; }
+    return pool[0] || null;
+  }
+  return unplayed[0];
+}
+
+// ── Audio ─────────────────────────────────────────────────────
+audio.addEventListener('ended', ()=>{ isPlaying=false; render(); });
+
+function stopAudio(){
+  clearTimeout(stopTimer);
+  cancelAnimationFrame(animId);
+  audio.pause();
+  audio.currentTime = 0;
+  isPlaying = false;
+}
+
+function playStep(){
+  if(!song || !song.preview) return;
+  if(isPlaying){ stopAudio(); render(); return; }
+  isPlaying = true;
+  render();
+  audio.src = song.preview;
+  audio.currentTime = 0;
+  audio.volume = 1;
+  audio.play().catch(()=>{ isPlaying=false; render(); });
+  clearTimeout(stopTimer);
+  stopTimer = setTimeout(()=>{ stopAudio(); render(); }, STEPS[step]*1000);
+  animateBars();
+}
+
+function animateBars(){
+  const bars = document.querySelectorAll('.bar');
+  if(!bars.length || !isPlaying) return;
+  bars.forEach(b=>{ b.style.height=(Math.random()*34+6)+'px'; });
+  animId = requestAnimationFrame(()=>setTimeout(animateBars, 90));
+}
+
+// ── Game flow ─────────────────────────────────────────────────
+async function newGame(){
+  stopAudio();
+  song = null;
+  step = 0; guesses = []; phase = 'loading'; isPlaying = false; hlIndex = -1;
+  render();
+
+  // Load pool if needed
+  if(!pools[genre] || pools[genre].length === 0){
+    await loadPool(genre);
+  }
+
+  // Background: top up pool if running low
+  const unplayed = (pools[genre]||[]).filter(t=>!(played[genre]||new Set()).has(t.id));
+  if(unplayed.length < 10) loadPool(genre); // reload in background
+
+  song = pickNext(genre);
+  if(!song){ phase='error'; render(); return; }
+
+  played[genre].add(song.id);
+  phase = 'playing';
+  render();
+  const i = document.getElementById('gi'); if(i) i.focus();
+}
+
+function guess(val){
+  if(!val || phase !== 'playing') return;
+  hideSugg();
+  const inp = document.getElementById('gi');
+  if(inp) inp.value = '';
+  const ni = norm(val), nt = norm(song.title);
+  const ok = ni===nt || (nt.includes(ni)&&ni.length>3) || (ni.includes(nt)&&nt.length>3);
+  if(ok){
+    guesses.push({type:'right', text:val});
+    phase = 'won'; stopAudio();
+  } else {
+    guesses.push({type:'wrong', text:val});
+    if(guesses.filter(g=>g.type==='wrong').length>=3 && step>=STEPS.length-1){
+      phase='lost'; stopAudio();
+    }
+  }
+  hlIndex = -1;
+  render();
+  if(phase==='playing'){ const i=document.getElementById('gi'); if(i) i.focus(); }
+}
+
+function skip(){
+  stopAudio();
+  guesses.push({type:'skip'});
+  if(step < STEPS.length-1) step++;
+  else { phase='lost'; render(); return; }
+  render();
+}
+
+function norm(s){
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+}
+
+// ── Autocomplete ──────────────────────────────────────────────
+function hideSugg(){ document.getElementById('sugg')?.remove(); }
+
+function showSugg(val){
+  hideSugg();
+  if(!val) return;
+  const nv = norm(val);
+  const pool = pools[genre] || [];
+  const hits = [...new Set(pool.map(t=>t.title))].filter(t=>norm(t).includes(nv)).slice(0,8);
+  if(!hits.length) return;
+  const wrap = document.getElementById('input-wrap');
+  if(!wrap) return;
+  const div = document.createElement('div');
+  div.className='sugg-list'; div.id='sugg';
+  hits.forEach((t,i)=>{
+    const d = document.createElement('div');
+    d.className = 'sugg-item'+(i===hlIndex?' hl':'');
+    d.textContent = t;
+    d.addEventListener('mousedown', e=>{ e.preventDefault(); guess(t); });
+    div.appendChild(d);
+  });
+  wrap.appendChild(div);
+}
+
+function handleKey(e){
+  const sugg = document.getElementById('sugg');
+  const items = sugg ? [...sugg.querySelectorAll('.sugg-item')] : [];
+  if(e.key==='ArrowDown'){ e.preventDefault(); hlIndex=Math.min(hlIndex+1,items.length-1); items.forEach((el,i)=>el.classList.toggle('hl',i===hlIndex)); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); hlIndex=Math.max(hlIndex-1,-1); items.forEach((el,i)=>el.classList.toggle('hl',i===hlIndex)); }
+  else if(e.key==='Enter'){ hlIndex>=0&&items[hlIndex] ? guess(items[hlIndex].textContent) : guess(e.target.value.trim()); }
+  else if(e.key==='Escape') hideSugg();
+}
+
+document.addEventListener('click', e=>{ if(!e.target.closest('#input-wrap')) hideSugg(); });
+
+// ── Render ────────────────────────────────────────────────────
+function render(){
+  const el = document.getElementById('game');
+
+  const bars = Array.from({length:18},(_,i)=>{
+    const h = isPlaying ? (Math.random()*34+6) : (i%3===0?12:i%3===1?6:9);
+    return`<div class="bar" style="height:${h}px;opacity:${isPlaying?0.9:0.22};"></div>`;
+  }).join('');
+
+  const dots = STEPS.map((_,i)=>`<div class="sdot ${i<step?'done':i===step?'cur':''}"></div>`).join('');
+
+  const playIcon = isPlaying
+    ? `<svg width="22" height="22" viewBox="0 0 24 24"><rect x="5" y="4" width="4" height="16" rx="1"/><rect x="15" y="4" width="4" height="16" rx="1"/></svg>`
+    : `<svg width="22" height="22" viewBox="0 0 24 24"><polygon points="6,3 20,12 6,21"/></svg>`;
+
+  const spinIcon = `<svg width="22" height="22" viewBox="0 0 24 24" style="animation:spin .8s linear infinite;fill:none;stroke:#fff;stroke-width:2.5"><circle cx="12" cy="12" r="9" stroke-opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>`;
+
+  const pool = pools[genre] || [];
+  const pl = played[genre] || new Set();
+  const remaining = pool.filter(t=>!pl.has(t.id)).length;
+  const poolInfo = pool.length > 0
+    ? `<div class="pool-info">🎵 ${remaining} músicas restantes sem repetir (${pool.length} no total)</div>`
+    : '';
+
+  let statusHtml = '';
+  if(phase==='loading') statusHtml=`<div class="status loading">🔍 Buscando no Deezer...</div>`;
+  else if(phase==='error') statusHtml=`<div class="status err">Erro. <a href="#" onclick="newGame();return false;" style="color:var(--accent2)">Tentar novamente</a></div>`;
+  else statusHtml=`<div class="status">${isPlaying?'♪ Tocando...':'▶ Toque para ouvir'}</div>`;
+
+  const playerHtml = `
+    <div class="player-card">
+      <div class="waveform">${bars}</div>
+      <button class="play-btn" onclick="playStep()" ${(phase==='loading'||phase==='error'||!song)?'disabled':''}>
+        ${phase==='loading' ? spinIcon : playIcon}
+      </button>
+      <div class="step-label">Trecho de <strong>${LABELS[step]}</strong></div>
+      <div class="steps-row">${dots}</div>
+      ${statusHtml}
+    </div>
+    ${poolInfo}`;
+
+  const ghtml = guesses.map(g=>{
+    if(g.type==='skip') return`<div class="gitem"><span>⏭</span> Pulou</div>`;
+    if(g.type==='wrong') return`<div class="gitem wrong"><span>✗</span> ${g.text}</div>`;
+    if(g.type==='right') return`<div class="gitem right"><span>✓</span> ${g.text}</div>`;
+  }).join('');
+
+  let bottom = '';
+  if(phase==='playing'||phase==='loading'){
+    const nxt = step<STEPS.length-1 ? LABELS[step+1] : 'última';
+    bottom = `
+      <div class="guesses">${ghtml}</div>
+      <div class="input-wrap" id="input-wrap">
+        <input id="gi" type="text" placeholder="Nome da música..." autocomplete="off"
+          oninput="showSugg(this.value)" onkeydown="handleKey(event)" ${phase==='loading'?'disabled':''}/>
+      </div>
+      <div class="action-row">
+        <button class="btn-guess" onclick="guess(document.getElementById('gi')?.value.trim())" ${phase==='loading'?'disabled':''}>Chutar</button>
+        <button class="btn-skip" onclick="skip()" ${phase==='loading'?'disabled':''}>Pular → ${nxt}</button>
+      </div>`;
+  } else if(phase==='won'){
+    const n = step+1;
+    const star = n<=1?'🏆 Perfeito!':n<=2?'⭐⭐⭐':n<=4?'⭐⭐':'⭐';
+    bottom = `<div class="guesses">${ghtml}</div>
+    <div class="banner win">
+      <div class="btitle">🎉 Acertou!</div>
+      <div class="bsong">${song.title}</div>
+      <div class="bartist">${song.artist}</div>
+      <div class="badge">${star} com ${LABELS[step]}</div>
+      <button class="btn-new" onclick="newGame()">Próxima →</button>
+    </div>`;
+  } else if(phase==='lost'){
+    bottom = `<div class="guesses">${ghtml}</div>
+    <div class="banner loss">
+      <div class="btitle">😢 Não foi dessa vez</div>
+      <div class="bsong">${song.title}</div>
+      <div class="bartist">${song.artist}</div>
+      <button class="btn-new" onclick="newGame()">Próxima →</button>
+    </div>`;
+  }
+
+  el.innerHTML = playerHtml + bottom;
+  if(phase==='playing'){ const i=document.getElementById('gi'); if(i) i.focus(); }
+  if(isPlaying) setTimeout(animateBars, 0);
+}
+
+// ── Genre switch ──────────────────────────────────────────────
+document.getElementById('genres').addEventListener('click', e=>{
+  const b = e.target.closest('.gbtn');
+  if(!b) return;
+  document.querySelectorAll('.gbtn').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  genre = b.dataset.g;
+  newGame();
+});
+
+// ── Boot ──────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>
